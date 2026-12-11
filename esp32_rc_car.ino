@@ -14,18 +14,18 @@ char incomingPacket[64];
 const int PIN_MOTOR_FWD = 26;  // İleri (IN1)
 const int PIN_MOTOR_BWD = 27;  // Geri  (IN2)
 const int PIN_STEER_L   = 14;  // Sol   (IN3)
-const int PIN_STEER_R   = 12;  // Sağ   (IN4)
+const int PIN_STEER_R   = 13;  // Sağ   (IN4) -> GPIO 12 boot riskine karşı 13 yapıldı
 
 // Aydınlatma & Buzzer
 const int PIN_LED_FRONT = 25;  // Ön Beyaz LED (Far & Selektör)
 const int PIN_LED_STOP  = 33;  // Arka Kırmızı LED (Stop / Fren)
 const int PIN_BUZZER    = 32;  // Pasif veya Aktif Buzzer
 
-// 4 Pinli HC-SR04 Ultrasonik Sensör
-// (VCC -> 5V/VIN, GND -> GND, TRIG -> GPIO 18, ECHO -> GPIO 19 [Gerilim bölücü ile 3.3V önerilir])
+// 4 Pinli HC-SR04 Ultrasonik Mesafe Sensörü
+// (VCC -> 5V/VIN, GND -> GND, TRIG -> GPIO 18, ECHO -> GPIO 19 [1k+2k direnç bölücü önerilir])
 const int PIN_TRIG = 18;
 const int PIN_ECHO = 19;
-const float OBSTACLE_THRESHOLD_CM = 20.0; // 20 cm ve altı engel sayılır
+const float OBSTACLE_THRESHOLD_CM = 20.0; // 20 cm ve altı engel uyarısı verir
 
 // ================= DURUM DEĞİŞKENLERİ =================
 bool cmdW = false, cmdS = false, cmdA = false, cmdD = false;
@@ -40,7 +40,7 @@ const unsigned long FAILSAFE_TIMEOUT = 500; // 500ms veri gelmezse dur
 bool obstacleDetected = false;
 float currentDistanceCm = 999.0;
 unsigned long lastSensorRead = 0;
-const unsigned long SENSOR_INTERVAL = 50; // 50ms'de bir mesafe ölç
+const unsigned long SENSOR_INTERVAL = 50; // 50ms aralıkla mesafe ölçümü
 
 unsigned long lastFlashToggle = 0;
 bool flashState = false;
@@ -66,11 +66,18 @@ void setup() {
 
   stopAllMotors();
 
-  // Wi-Fi Access Point Başlatma
-  WiFi.softAP(AP_SSID, AP_PASS);
-  IPAddress IP = WiFi.softAPIP();
-  Serial.print("AP Baslatildi. IP Adresi: ");
-  Serial.println(IP); // Varsayılan: 192.168.4.1
+  // Wi-Fi Access Point Başlatma (Gecikmesiz Mod)
+  WiFi.mode(WIFI_AP);
+  WiFi.setSleep(false); // Modem uyku modunu kapatarak UDP gecikmelerini önle
+
+  bool apStarted = WiFi.softAP(AP_SSID, AP_PASS, 1, 0, 1); // Kanal 1, görünür, max 1 istemci
+  if (apStarted) {
+    IPAddress IP = WiFi.softAPIP();
+    Serial.print("AP Baslatildi. IP Adresi: ");
+    Serial.println(IP); // Varsayılan: 192.168.4.1
+  } else {
+    Serial.println("HATA: Wi-Fi AP baslatilamadi!");
+  }
 
   udp.begin(UDP_PORT);
   Serial.printf("UDP Port %d dinleniyor...\n", UDP_PORT);
@@ -82,7 +89,7 @@ void loop() {
   // 1. UDP Paketlerini Dinle ve Ayrıştır
   handleUDP(now);
 
-  // 2. Failsafe (Bağlantı koptuysa motorları durdur)
+  // 2. Failsafe (Bağlantı koptuysa motorları ve ışıkları sıfırla)
   if (now - lastPacketTime > FAILSAFE_TIMEOUT) {
     resetCommands();
   }
@@ -108,19 +115,20 @@ float readUltrasonicDistance() {
   delayMicroseconds(10);
   digitalWrite(PIN_TRIG, LOW);
 
-  // 12000 us timeout (~200 cm menzil, loop'u kilitlemez)
+  // 12000 us timeout (~200 cm menzil, ana döngüyü kilitlemez)
   long duration = pulseIn(PIN_ECHO, HIGH, 12000);
   if (duration == 0) {
-    return 999.0; // Engel menzil dışında
+    return 999.0; // Menzil dışı / engel yok
   }
   return (duration * 0.0343) / 2.0;
 }
 
 // ================= UDP İŞLEME =================
-// Paket Formatı: "W,S,A,D,SPACE,F,G,H" -> Örn: "1,0,0,1,0,1,0,0"
+// Python Paket Formatı: "W,S,A,D,SPACE,F,G,H" -> Örn: "1,0,0,1,0,1,0,0"
 void handleUDP(unsigned long now) {
-  int packetSize = udp.parsePacket();
-  if (packetSize) {
+  int packetSize;
+  // Tamponda biriken eski paketleri boşaltıp en güncel komutu al
+  while ((packetSize = udp.parsePacket()) > 0) {
     int len = udp.read(incomingPacket, sizeof(incomingPacket) - 1);
     if (len > 0) {
       incomingPacket[len] = '\0';
@@ -241,5 +249,5 @@ void stopAllMotors() {
 }
 
 void resetCommands() {
-  cmdW = cmdS = cmdA = cmdD = cmdBrake = cmdFlash = cmdHorn = false;
+  cmdW = cmdS = cmdA = cmdD = cmdBrake = cmdHeadlight = cmdFlash = cmdHorn = false;
 }
