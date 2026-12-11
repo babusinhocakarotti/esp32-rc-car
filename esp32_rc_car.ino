@@ -11,10 +11,10 @@ char incomingPacket[64];
 
 // ================= PIN TANIMLAMALARI =================
 // Motor Sürücü (L298N / TB6612FNG - İleri/Geri ve Sağ/Sol)
-const int PIN_MOTOR_FWD = 26;  // İleri (IN1)
-const int PIN_MOTOR_BWD = 27;  // Geri  (IN2)
-const int PIN_STEER_L   = 14;  // Sol   (IN3)
-const int PIN_STEER_R   = 13;  // Sağ   (IN4) -> GPIO 12 boot riskine karşı 13 yapıldı
+const int PIN_MOTOR_FWD = 19;  // İleri (IN1)
+const int PIN_MOTOR_BWD = 15;  // Geri  (IN2)
+const int PIN_STEER_L   = 12;  // Sol   (IN3)
+const int PIN_STEER_R   = 13;  // Sağ   (IN4)
 
 // Aydınlatma & Buzzer
 const int PIN_LED_FRONT = 25;  // Ön Beyaz LED (Far & Selektör)
@@ -22,9 +22,9 @@ const int PIN_LED_STOP  = 33;  // Arka Kırmızı LED (Stop / Fren)
 const int PIN_BUZZER    = 32;  // Pasif veya Aktif Buzzer
 
 // 4 Pinli HC-SR04 Ultrasonik Mesafe Sensörü
-// (VCC -> 5V/VIN, GND -> GND, TRIG -> GPIO 18, ECHO -> GPIO 19 [1k+2k direnç bölücü önerilir])
-const int PIN_TRIG = 18;
-const int PIN_ECHO = 19;
+// (VCC -> 5V/VIN, GND -> GND, TRIG -> GPIO 5, ECHO -> GPIO 18 [1k+2k direnç bölücü önerilir])
+const int PIN_TRIG = 5;
+const int PIN_ECHO = 18;
 const float OBSTACLE_THRESHOLD_CM = 20.0; // 20 cm ve altı engel uyarısı verir
 
 // ================= DURUM DEĞİŞKENLERİ =================
