@@ -21,10 +21,11 @@ const int PIN_LED_FRONT = 25;  // Ön Beyaz LED (Far & Selektör)
 const int PIN_LED_STOP  = 33;  // Arka Kırmızı LED (Stop / Fren)
 const int PIN_BUZZER    = 32;  // Pasif veya Aktif Buzzer
 
-// 3 Pinli IR Engel Sensörü (VCC -> 3.3V, GND -> GND, OUT -> GPIO 18)
-const int PIN_IR_SENSOR = 18;
-// Çoğu IR sensör engel görünce LOW verir. Tersi çalışırsa HIGH yap.
-const int IR_OBSTACLE_STATE = LOW;
+// 4 Pinli HC-SR04 Ultrasonik Sensör
+// (VCC -> 5V/VIN, GND -> GND, TRIG -> GPIO 18, ECHO -> GPIO 19 [Gerilim bölücü ile 3.3V önerilir])
+const int PIN_TRIG = 18;
+const int PIN_ECHO = 19;
+const float OBSTACLE_THRESHOLD_CM = 20.0; // 20 cm ve altı engel sayılır
 
 // ================= DURUM DEĞİŞKENLERİ =================
 bool cmdW = false, cmdS = false, cmdA = false, cmdD = false;
@@ -37,6 +38,9 @@ const unsigned long FAILSAFE_TIMEOUT = 500; // 500ms veri gelmezse dur
 
 // Sensör ve Zamanlayıcılar
 bool obstacleDetected = false;
+float currentDistanceCm = 999.0;
+unsigned long lastSensorRead = 0;
+const unsigned long SENSOR_INTERVAL = 50; // 50ms'de bir mesafe ölç
 
 unsigned long lastFlashToggle = 0;
 bool flashState = false;
@@ -55,7 +59,10 @@ void setup() {
   pinMode(PIN_LED_FRONT, OUTPUT);
   pinMode(PIN_LED_STOP, OUTPUT);
   pinMode(PIN_BUZZER, OUTPUT);
-  pinMode(PIN_IR_SENSOR, INPUT);
+
+  pinMode(PIN_TRIG, OUTPUT);
+  pinMode(PIN_ECHO, INPUT);
+  digitalWrite(PIN_TRIG, LOW);
 
   stopAllMotors();
 
@@ -80,13 +87,33 @@ void loop() {
     resetCommands();
   }
 
-  // 3. IR Engel Sensörünü Oku
-  obstacleDetected = (digitalRead(PIN_IR_SENSOR) == IR_OBSTACLE_STATE);
+  // 3. 4 Pinli Ultrasonik Mesafe Sensörünü Oku
+  if (now - lastSensorRead >= SENSOR_INTERVAL) {
+    lastSensorRead = now;
+    currentDistanceCm = readUltrasonicDistance();
+    obstacleDetected = (currentDistanceCm > 0 && currentDistanceCm <= OBSTACLE_THRESHOLD_CM);
+  }
 
   // 4. Alt Sistemleri Güncelle
   updateMotors(now);
   updateLights(now);
   updateBuzzer(now);
+}
+
+// ================= ULTRASONİK SENSÖR OKUMA =================
+float readUltrasonicDistance() {
+  digitalWrite(PIN_TRIG, LOW);
+  delayMicroseconds(2);
+  digitalWrite(PIN_TRIG, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(PIN_TRIG, LOW);
+
+  // 12000 us timeout (~200 cm menzil, loop'u kilitlemez)
+  long duration = pulseIn(PIN_ECHO, HIGH, 12000);
+  if (duration == 0) {
+    return 999.0; // Engel menzil dışında
+  }
+  return (duration * 0.0343) / 2.0;
 }
 
 // ================= UDP İŞLEME =================
@@ -180,7 +207,7 @@ void updateBuzzer(unsigned long now) {
     return;
   }
 
-  // ÖNCELİK 2: IR Engel Sensörü (Hızlı ve tiz acil uyarı bipi)
+  // ÖNCELİK 2: Ultrasonik Engel Sensörü (Hızlı ve tiz acil uyarı bipi)
   if (obstacleDetected) {
     if (now - lastBeepToggle >= 120) {
       lastBeepToggle = now;
